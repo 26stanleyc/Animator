@@ -1,0 +1,90 @@
+Extension: Rocket Run — a side-scrolling dodge game whose level is your drawing.
+
+A "Play" button switches the canvas from animation mode to game mode. A rocket
+sits near the left edge of the canvas (x = -400) and moves up and down with the
+W/S keys or the Up/Down arrow keys (either works; movement has a little
+acceleration and is clamped to the canvas).
+
+The obstacles are the paths returned by the user's draw function, and the whole
+drawing is the level. When a lap begins, the drawing is shifted right so that
+its leftmost point is just past the right edge of the screen, and moved to a
+random height where it still fits on screen (a drawing as tall as the screen
+stays put), so it doesn't always arrive in the middle. Then the whole drawing
+scrolls left as one piece, so every shape keeps its form (a spiral stays a
+spiral). Meanwhile, each path draws itself in over its start-to-end time exactly
+as the normal animation reveals it, so a drawing can grow, close gaps, or pop new
+obstacles in while it approaches. That time is measured in distance scrolled, so
+when the game speeds up, the drawing's animation speeds up with it. Only the part of a
+path drawn so far is solid; a path's thickness is how thick the obstacle is.
+Any existing drawing (fan, spiral, tree) is playable without changes, and the
+new rocket_level example is designed as a level.
+
+Collision: each frame, the rocket (modelled as three circles covering its body
+and nose) is checked against every drawn line segment. If the distance from a
+circle's center to a segment is less than the circle's radius plus half the
+segment's thickness, the rocket crashes. Crashing shows a game-over screen with
+the score; pressing Space or R (or clicking Restart) starts a new run.
+
+Speed: the run's pace starts at 1x and rises steadily the longer you survive,
+doubling after 45 seconds, up to 3x. Scrolling and the rocket's own top speed
+both scale with the pace, so the game gets faster without becoming impossible.
+
+Score: a counter in the corner of the canvas goes up for every tenth of a second
+survived, multiplied by the current pace. The best score is saved in the
+browser so it persists across reloads.
+
+Levels: a "Level" menu next to Play chooses what Play uses: "Just this
+drawing" plays the open drawing alone, or the player can make named levels that
+mix several drawings. "+ New level…" asks for a name and starts the level with
+the open drawing; while a level is chosen, the menu shows a checkbox for every
+saved drawing to choose which ones it mixes, and a button to delete it. The
+levels and the chosen one are saved in the browser, so they last across reloads.
+Each lap is built from pieces: every drawing in the level once, in random order,
+each piece starting 200 to 600 units to the right of the one before so that
+neighbouring pieces overlap on screen. Each piece comes from its own call to draw
+(so random makes each one different) and gets its own random height, and a piece
+further right draws in later, so it still draws in as it approaches.
+
+Always passable: every drawing leaves a crossing. Before a drawing is placed,
+its finished height (every path fully drawn, counting line thickness) is
+measured. The rocket can fly within 478 units above and below the middle, a
+956-unit board, and the crossing must be at least 140 units tall (about twice the
+rocket's height with its fins), so a drawing may be at most 816 units tall; a
+taller one (such as string art or rocket_level's full-height walls) is scaled
+down to exactly that, lines and all. It is then placed at a random height, but
+never so that its open space is split into two bands too small to use: if
+neither the band above nor the band below it is 140 tall, it moves just enough to
+leave one.
+
+Between drawings, which can overlap and block each other's crossings, a second
+check makes sure some flight path still gets through the whole level. It sweeps
+along the level in columns 10 units wide, tracking every height the rocket could
+be at: that range grows only as fast as the rocket can climb or dive while the
+level scrolls (1.5 units per unit scrolled, well under its top speed, to leave
+time to react), and loses every height where the rocket's body, plus 30 units of
+clearance, would touch a line. If no height survives, the newest drawing tries 5
+other random heights, then is shrunk by 15% at a time, and if that still fails
+after 35 tries it is left out of that lap.
+
+Laps: once the whole level has scrolled off the left edge, the lap ends and the
+next lap begins. draw is evaluated again with a larger shape_slider (10 more per
+lap, up to 100), so drawings that use shape_slider or random produce harder or
+different waves. Every 2 laps, one more piece (a random drawing from the mix)
+joins the level, up to 3 extra. A level with no drawings ticked says so instead of starting. If draw fails or returns no paths, the game stops
+and shows the error (naming the drawing when several are mixed), as the editor
+already does.
+
+New shapes: besides Line, draw functions can use Circle(center, radius),
+Arc(center, radius, from, to) with angles in degrees (0 points right, 90 points
+down), Polygon(points), a closed outline through a list of Points, and
+Curve(start, control, end), a smooth quadratic Bezier curve that bends toward
+control. Each becomes a list of points (curves get many short segments), so it
+draws in smoothly over its start-to-end time in the animation and works as an
+obstacle in Rocket Run, where collision checks every segment. Malformed shapes
+report a clear error, the Built-ins panel lists them, and a new shape_parade
+example shows all four.
+
+The game's rules (rocket movement, scrolling, collision, scoring, laps) are
+written in Gleam in a new game module; a small JavaScript file only reads the
+keyboard, runs the frame loop, and draws to the canvas. The language, evaluator,
+and existing animation mode are unchanged.

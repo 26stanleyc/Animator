@@ -1,0 +1,13 @@
+# Build output (gleam build / gleam dev publish)
+build/
+public/
+
+# Course bundles and submission tracking: private, not part of the app
+*.zip
+.provenance/
+.provenance-manifest
+.server_logs/
+
+# Editor and OS files
+.vscode/
+.DS_Store
