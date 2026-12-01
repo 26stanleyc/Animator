@@ -16,7 +16,8 @@ import gleam/result
 import render.{type RenderPath, RenderPath}
 import shape.{type Path, type Point, Point}
 
-/// The rocket's fixed x position, near the left edge.
+/// The rocket's x position when a run starts, near the left edge. A/D or the
+/// left/right arrow keys move it from there.
 pub const rocket_x = -400.0
 
 /// The colour obstacles are painted in.
@@ -100,9 +101,15 @@ const rocket_back = 41.0
 
 const rocket_front = 50.0
 
+// How far the painted rocket reaches behind and ahead of its centre, fin tips
+// and outline included, even while tilted (game_ffi.mjs's drawRocket).
+const drawn_back = 60.0
+
+const drawn_front = 55.0
+
 /// The keys held down this frame.
 pub type Input {
-  Input(up: Bool, down: Bool)
+  Input(up: Bool, down: Bool, left: Bool, right: Bool)
 }
 
 pub type Phase {
@@ -139,7 +146,10 @@ pub type Game {
     elapsed: Float,
     // How far the world has scrolled over every lap (for the background).
     travel: Float,
+    rocket_x: Float,
     rocket_y: Float,
+    // Horizontal and vertical speed.
+    velocity_x: Float,
     velocity: Float,
     score: Float,
     phase: Phase,
@@ -153,6 +163,7 @@ pub type Frame {
   Frame(
     // Obstacles on screen, in world coordinates.
     obstacles: List(RenderPath),
+    rocket_x: Float,
     rocket_y: Float,
     tilt: Float,
     // Whether the rocket's engine is pushing (for a bigger flame).
@@ -179,7 +190,9 @@ pub fn start(
     scrolled: 0.0,
     elapsed: 0.0,
     travel: 0.0,
+    rocket_x: rocket_x,
     rocket_y: 0.0,
+    velocity_x: 0.0,
     velocity: 0.0,
     score: 0.0,
     phase: Playing,
@@ -210,7 +223,7 @@ pub fn pace(game: Game) -> Float {
 /// The circles (centre and radius) that stand for the rocket in collisions. They
 /// cover its body and nose, matching the drawing in game_ffi.mjs; the fins are
 /// left out, so a near miss feels fair.
-pub fn hitbox(rocket_y: Float) -> List(#(Point, Float)) {
+pub fn hitbox(rocket_x: Float, rocket_y: Float) -> List(#(Point, Float)) {
   [
     #(Point(rocket_x -. 25.0, rocket_y), 16.0),
     #(Point(rocket_x +. 8.0, rocket_y), 18.0),
@@ -229,9 +242,10 @@ pub fn frame(game: Game) -> Frame {
     })
   Frame(
     obstacles: obstacles,
+    rocket_x: game.rocket_x,
     rocket_y: game.rocket_y,
     tilt: game.velocity /. { rocket_top_speed *. pace(game) } *. max_tilt,
-    thrust: game.velocity != 0.0,
+    thrust: game.velocity != 0.0 || game.velocity_x != 0.0,
     travel: game.travel,
     crashed: game.phase == Crashed,
     since_crash: game.since_crash,
@@ -243,20 +257,27 @@ pub fn frame(game: Game) -> Frame {
 fn play(game: Game, dt: Float, input: Input) -> Game {
   let pace = pace(game)
   let top_speed = rocket_top_speed *. pace
-  let target = case input.up, input.down {
-    True, False -> 0.0 -. top_speed
-    False, True -> top_speed
-    _, _ -> 0.0
-  }
+  let ease = float.min(1.0, rocket_ease *. dt)
   let velocity =
     game.velocity
-    +. { target -. game.velocity }
-    *. float.min(1.0, rocket_ease *. dt)
+    +. { direction(input.up, input.down) *. top_speed -. game.velocity }
+    *. ease
   let rocket_y =
     float.clamp(
       game.rocket_y +. velocity *. dt,
       min: 0.0 -. rocket_limit,
       max: rocket_limit,
+    )
+  let velocity_x =
+    game.velocity_x
+    +. { direction(input.left, input.right) *. top_speed -. game.velocity_x }
+    *. ease
+  // The whole rocket, fins and nose, stays inside the frame.
+  let x =
+    float.clamp(
+      game.rocket_x +. velocity_x *. dt,
+      min: drawn_back -. half_width,
+      max: half_width -. drawn_front,
     )
   let distance = base_scroll *. pace *. dt
   let game =
@@ -264,6 +285,8 @@ fn play(game: Game, dt: Float, input: Input) -> Game {
       ..game,
       velocity: velocity,
       rocket_y: rocket_y,
+      velocity_x: velocity_x,
+      rocket_x: x,
       elapsed: game.elapsed +. dt,
       scrolled: game.scrolled +. distance,
       travel: game.travel +. distance,
@@ -654,12 +677,21 @@ pub fn reveal(points: List(Point), fraction: Float) -> List(Point) {
   }
 }
 
+// -1.0 when only the first key is held, 1.0 when only the second is, else 0.0.
+fn direction(negative: Bool, positive: Bool) -> Float {
+  case negative, positive {
+    True, False -> -1.0
+    False, True -> 1.0
+    _, _ -> 0.0
+  }
+}
+
 fn hits_rocket(o: Obstacle, game: Game) -> Bool {
   case drawn(o, game) {
     [] -> False
     points -> {
       let segments = list.window_by_2(points)
-      list.any(hitbox(game.rocket_y), fn(circle) {
+      list.any(hitbox(game.rocket_x, game.rocket_y), fn(circle) {
         let #(centre, radius) = circle
         let reach = radius +. o.thickness /. 2.0
         list.any(segments, fn(segment) {
@@ -698,7 +730,9 @@ pub fn squared_distance_to_segment(p: Point, a: Point, b: Point) -> Float {
 /// up and down are whether those keys are held, and restart (Space or R) and quit
 /// (Escape) are whether those keys were pressed since the last frame.
 @external(javascript, "./game_ffi.mjs", "startGame")
-pub fn start_loop(tick: fn(Float, Bool, Bool, Bool, Bool) -> Nil) -> Nil
+pub fn start_loop(
+  tick: fn(Float, Bool, Bool, Bool, Bool, Bool, Bool) -> Nil,
+) -> Nil
 
 /// Stop the frame loop and give the canvas back to the drawing's animation.
 @external(javascript, "./game_ffi.mjs", "stopGame")

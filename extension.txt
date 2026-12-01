@@ -1,9 +1,10 @@
 Extension: Rocket Run — a side-scrolling dodge game whose level is your drawing.
 
 A "Play" button switches the canvas from animation mode to game mode. A rocket
-sits near the left edge of the canvas (x = -400) and moves up and down with the
-W/S keys or the Up/Down arrow keys (either works; movement has a little
-acceleration and is clamped to the canvas).
+starts near the left edge of the canvas (x = -400) and flies up, down, left and
+right with the W/A/S/D keys or the arrow keys (either works; movement has a
+little acceleration, and the whole rocket, fins and nose, is kept inside the
+canvas). Flying forward gets you closer to the drawings, with less time to react.
 
 The obstacles are the paths returned by the user's draw function, and the whole
 drawing is the level. When a lap begins, the drawing is shifted right so that
@@ -20,7 +21,7 @@ Any existing drawing (fan, spiral, tree) is playable without changes, and the
 new rocket_level example is designed as a level.
 
 Collision: each frame, the rocket (modelled as three circles covering its body
-and nose) is checked against every drawn line segment. If the distance from a
+and nose, wherever it has flown) is checked against every drawn line segment. If the distance from a
 circle's center to a segment is less than the circle's radius plus half the
 segment's thickness, the rocket crashes. Crashing shows a game-over screen with
 the score; pressing Space or R (or clicking Restart) starts a new run.

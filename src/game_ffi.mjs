@@ -7,14 +7,14 @@ import { setPaused } from "./canvas.mjs";
 
 // ── Keyboard and frame loop ───────────────────────────────────────────────────
 
-const held = new Set(); // "up" and/or "down"
+const held = new Set(); // "up", "down", "left", "right"
 let restartPressed = false;
 let quitPressed = false;
 let onTick = null;
 let rafId = null;
 let lastTs = 0;
 
-// The game's keys. Both W/S and the arrow keys fly the rocket.
+// The game's keys. Both W/A/S/D and the arrow keys fly the rocket.
 function action(e) {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   switch (key) {
@@ -24,6 +24,12 @@ function action(e) {
     case "s":
     case "ArrowDown":
       return "down";
+    case "a":
+    case "ArrowLeft":
+      return "left";
+    case "d":
+    case "ArrowRight":
+      return "right";
     case " ":
     case "r":
       return "restart";
@@ -43,22 +49,24 @@ function keyDown(e) {
   if (a === null) return;
   e.preventDefault();
   e.stopPropagation();
-  if (a === "up" || a === "down") held.add(a);
+  if (MOVES.has(a)) held.add(a);
   else if (e.repeat) return;
   else if (a === "restart") restartPressed = true;
   else if (a === "quit") quitPressed = true;
 }
 
+const MOVES = new Set(["up", "down", "left", "right"]);
+
 function keyUp(e) {
   const a = action(e);
-  if (a === "up" || a === "down") held.delete(a);
+  if (MOVES.has(a)) held.delete(a);
 }
 
 function releaseAll() {
   held.clear();
 }
 
-// Start the game loop. tick(dt, up, down, restart, quit) is called once per
+// Start the game loop. tick(dt, up, down, left, right, restart, quit) is called once per
 // animation frame, with dt in tenths of a second (at most one tenth, so a
 // backgrounded tab can't jump the game ahead).
 export function startGame(tick) {
@@ -96,12 +104,11 @@ function loop(ts) {
   const quit = quitPressed;
   restartPressed = false;
   quitPressed = false;
-  onTick?.(dt, held.has("up"), held.has("down"), restart, quit);
+  onTick?.(dt, held.has("up"), held.has("down"), held.has("left"), held.has("right"), restart, quit);
 }
 
 // ── Painting ──────────────────────────────────────────────────────────────────
 
-const ROCKET_X = -400; // matches game.rocket_x
 const OUTLINE = "#22192e";
 const RED = "#e8434f";
 const RED_DARK = "#b52a3a";
@@ -136,12 +143,12 @@ export function drawGame(frame) {
     const fade = Math.max(0, 1 - frame.since_crash / 3);
     if (fade > 0) {
       ctx.globalAlpha = fade;
-      drawRocket(frame.rocket_y, frame.tilt, frame.travel, false);
+      drawRocket(frame.rocket_x, frame.rocket_y, frame.tilt, frame.travel, false);
       ctx.globalAlpha = 1;
     }
-    drawExplosion(ROCKET_X, frame.rocket_y, frame.since_crash);
+    drawExplosion(frame.rocket_x, frame.rocket_y, frame.since_crash);
   } else {
-    drawRocket(frame.rocket_y, frame.tilt, frame.travel, frame.thrust);
+    drawRocket(frame.rocket_x, frame.rocket_y, frame.tilt, frame.travel, frame.thrust);
   }
 }
 
@@ -178,12 +185,12 @@ function drawObstacles(obstacles) {
   }
 }
 
-// A cartoon rocket pointing right, centred on (ROCKET_X, y): a cream body with a
+// A cartoon rocket pointing right, centred on (x, y): a cream body with a
 // red nose cone, red fins, a porthole, and a flickering flame, all with a thick
 // dark outline. `tilt` leans it into its climb or dive.
-function drawRocket(y, tilt, t, thrust) {
+function drawRocket(x, y, tilt, t, thrust) {
   ctx.save();
-  ctx.translate(ROCKET_X, y);
+  ctx.translate(x, y);
   ctx.rotate(tilt);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";

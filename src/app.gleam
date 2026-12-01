@@ -317,8 +317,8 @@ fn start_game(model: Model) -> #(Model, Effect(Msg)) {
   #(
     Model(..model, game: Some(current)),
     effect.from(fn(dispatch) {
-      game.start_loop(fn(dt, up, down, restart, quit) {
-        dispatch(GameTick(dt, game.Input(up, down), restart, quit))
+      game.start_loop(fn(dt, up, down, left, right, restart, quit) {
+        dispatch(GameTick(dt, game.Input(up, down, left, right), restart, quit))
       })
       game.draw(game.frame(current))
     }),
@@ -607,7 +607,7 @@ fn view_game(model: Model) -> Element(Msg) {
           view_hud_item("Lap", current.lap + 1),
         ]),
         html.div([attr.class("game-hint")], [
-          html.text("W / S or ↑ / ↓ to fly · Esc to exit"),
+          html.text("WASD or arrow keys to fly · Esc to exit"),
         ]),
         view_game_card(current.phase, score),
       ])
